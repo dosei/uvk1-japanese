@@ -30,9 +30,6 @@
 #ifdef ENABLE_FMRADIO_EMBEDDED
     #include "ui/fmradio.h"
 #endif
-#ifdef ENABLE_FEAT_F4HWN_RXTX_LOG
-    #include "app/rxtx_log.h"
-#endif
 #ifdef ENABLE_RXJA_PRESET
     #include "app/preset.h"
 #endif
@@ -70,9 +67,6 @@ void (*const UI_DisplayFunctions[])(void) = {
     [DISPLAY_AIRCOPY] = &UI_DisplayAircopy,
 #endif
 
-#ifdef ENABLE_FEAT_F4HWN_RXTX_LOG
-    [DISPLAY_RXTX_LOG] = &UI_DisplayRxTxLog,
-#endif
 #ifdef ENABLE_RXJA_PRESET
     [DISPLAY_PRESET] = &UI_DisplayPreset,
 #endif

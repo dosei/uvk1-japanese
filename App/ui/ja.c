@@ -41,8 +41,10 @@
 #ifdef ENABLE_FEAT_F4HWN_OVERLAY_APPS
 #error "RxJa keeps the Japanese data inside the overlay-app flash region: build without ENABLE_FEAT_F4HWN_OVERLAY_APPS"
 #endif
-_Static_assert(APP_REGION_BASE < JA_FLASH_BASE && APP_SLOT_BASE(16) == JA_FLASH_BASE,
-               "overlay app region geometry changed upstream: recheck where the Japanese data may live");
+// v8 turned the fixed slots into a 4 KiB page pool: low half 0x102000..0x181FFF.
+_Static_assert(APP_POOL_LOW_BASE < JA_FLASH_BASE &&
+               JA_FLASH_BASE + JA_FLASH_SIZE <= APP_POOL_LOW_BASE + APP_POOL_LOW_PAGES * APP_SECTOR_SIZE,
+               "overlay app pool geometry changed upstream: recheck where the Japanese data may live");
 _Static_assert(JA_FLASH_BASE + JA_FLASH_SIZE <= 0x14C000u,
                "Japanese resource region runs into the voice prompts");
 // The ASCII fallback above unpacks the small font itself, see Print().
