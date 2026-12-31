@@ -172,6 +172,11 @@ void Main(void)
      * (EXIT, or a boot mode). */
     const bool    AppKeyHeld    = KEYBOARD_Poll() != KEY_INVALID || GPIO_IsPttPressed();
     const uint8_t AppResumeSlot = APP_ResumeOverlay();
+#ifdef ENABLE_JAPANESE
+    /* RxJa: keep the placeholder that marks the Japanese data pages as used,
+     * so that host tools never pick them (written only when missing). */
+    APP_ReserveJapaneseData();
+#endif
 #endif
 
 #ifdef ENABLE_FEAT_F4HWN_MULTIBOOT

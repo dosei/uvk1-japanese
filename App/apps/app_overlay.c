@@ -29,7 +29,18 @@
 #ifdef ENABLE_JAPANESE
 #define APP_PAGE_RESERVED(p) (APP_PAGE_BASE(p) >= JA_FLASH_BASE && \
                               APP_PAGE_BASE(p) <  JA_FLASH_BASE + JA_FLASH_SIZE)
-#else
+
+/* RxJa: a placeholder app in the last slot whose page map lists every
+ * reserved page, so that a host allocator (UV Studio, install_app.py) counts
+ * them as used and never picks them, instead of picking one and having the
+ * erase refused. Its header is never committed: the Apps menu, shortcuts and
+ * launches skip it (they all require APP_FLAG_COMMITTED). The firmware writes
+ * it at boot when the slot is blank (APP_ReserveJapaneseData) and refuses to
+ * erase, write or reorder it. */
+#define APP_RESERVE_SLOT   (APP_SLOT_COUNT - 1u)
+#define APP_RESERVE_NAME   "RxJa JA data"
+#endif
+#ifndef APP_PAGE_RESERVED
 #define APP_PAGE_RESERVED(p) false
 #endif
 
@@ -2042,6 +2053,83 @@ uint8_t APP_SlotInfo(uint8_t slot, app_header_t *out_header)
         ? APP_OK : APP_ERR_MAGIC;
 }
 
+#ifdef ENABLE_JAPANESE
+/* Is slot the placeholder of the Japanese data pages? */
+static bool app_is_reserve_slot(uint8_t slot)
+{
+    return slot == APP_RESERVE_SLOT;
+}
+
+/* Build the placeholder's page map: every pool page APP_PAGE_RESERVED() holds,
+ * in descending page order. Returns the map size in bytes. */
+static uint16_t app_reserve_map(app_map_t *m)
+{
+    uint8_t n = 0;
+    for (uint16_t p = APP_POOL_PAGES; p-- > 0u;) {
+        if (APP_PAGE_RESERVED(p) && p != APP_RESERVE_SLOT)
+            m->page[n++] = p;
+    }
+    m->count    = n;
+    m->reserved = 0u;
+    m->crc      = (uint16_t)MB_Crc32Bytes(&m->count, 2u + 2u * (uint32_t)n);
+    return (uint16_t)(4u + 2u * n);
+}
+
+/* Write the placeholder of the Japanese data pages, if its slot is blank (or
+ * holds an interrupted write of it). The slot is only touched when it is
+ * wholly erased or already ours; an app a user put there is left alone (the
+ * hosts then simply see no placeholder, and the refusal in APP_SlotErasePages
+ * and app_sector_addr still protects the data).
+ *
+ * Order: map first, header last. UV Studio refuses every install while a
+ * listed header has a bad map, so a power cut must never leave a header
+ * without its map. A map without header reads as a blank slot. */
+void APP_ReserveJapaneseData(void)
+{
+    const uint32_t base = APP_SLOT_BASE(APP_RESERVE_SLOT);
+    app_header_t h;
+    PY25Q16_ReadBuffer(base, &h, sizeof(h));
+    const bool is_ours = h.magic == APP_MAGIC &&
+                         memcmp(h.name, APP_RESERVE_NAME, sizeof(APP_RESERVE_NAME)) == 0;
+
+    app_map_t map;
+    const uint16_t map_len = app_reserve_map(&map);
+
+    if (h.magic != 0xFFFFFFFFu && !is_ours)
+        return;                                /* someone else's: not ours */
+
+    /* Map: write when the stored one differs (blank, or an older layout). */
+    app_map_t cur;
+    PY25Q16_ReadBuffer(base + APP_MAP_OFFSET, &cur, sizeof(cur));
+    const bool map_ok = memcmp(&cur, &map, map_len) == 0;
+
+    app_header_t want;
+    memset(&want, 0, sizeof(want));
+    want.magic       = APP_MAGIC;
+    want.hdr_version = APP_HDR_VERSION;
+    want.abi_major   = APP_ABI_MAJOR;
+    want.api_min     = 1u;
+    want.flags       = 0u;                     /* never APP_FLAG_COMMITTED */
+    memcpy(want.name, APP_RESERVE_NAME, sizeof(APP_RESERVE_NAME));
+    memcpy(want.version, "4.0", 4u);
+    want.asset_size  = 0u;
+    want.asset_crc   = 0u;
+    const bool hdr_ok = is_ours && memcmp(&h, &want, sizeof(want)) == 0;
+
+    if (map_ok && hdr_ok)
+        return;                                /* the usual boot: nothing to write */
+
+    if (!map_ok) {
+        /* The slot's other bytes (config, order) are ours alone: start clean. */
+        PY25Q16_SectorErase(base);
+        PY25Q16_WriteBuffer(base + APP_MAP_OFFSET, &map, map_len, false);
+    }
+    PY25Q16_WriteBuffer(base, &want, sizeof(want), false);
+    PY25Q16_InvalidateCache();
+    app_state.shortcuts_cached = false;
+}
+#endif
+
 uint8_t APP_SlotOrder(uint8_t slot)
 {
     uint8_t order = APP_ORDER_NONE;
@@ -2060,6 +2148,12 @@ uint8_t APP_SlotSetOrder(uint8_t slot, uint8_t order)
     if (order >= APP_SLOT_COUNT)
         return APP_ERR_SIZE;
 
+#ifdef ENABLE_JAPANESE
+    /* RxJa: the placeholder has no position; a host reordering all slots must
+     * not fail on it (and it is never written for that). */
+    if (app_is_reserve_slot(slot))
+        return APP_OK;
+#endif
     app_header_t h;
     if (APP_SlotInfo(slot, &h) != APP_OK || !(h.flags & APP_FLAG_COMMITTED))
         return APP_ERR_MAGIC;
@@ -3042,6 +3136,12 @@ uint8_t APP_SlotErase(uint8_t slot, bool preserve_config)
 {
     if (slot >= APP_SLOT_COUNT)
         return APP_ERR_SLOT;
+#ifdef ENABLE_JAPANESE
+    /* RxJa: the placeholder of the Japanese data stays (a host's delete button
+     * gets APP_ERR_CAP). It is written again at the next boot anyway. */
+    if (app_is_reserve_slot(slot))
+        return APP_ERR_CAP;
+#endif
     const uint32_t base = APP_SLOT_BASE(slot);
     /* An update erases the slot before the host rewrites it: keep the config
      * and its owner tag across the erase (an untagged config is given the
@@ -3111,6 +3211,12 @@ uint8_t APP_SlotWrite(uint8_t slot, uint32_t offset, const uint8_t *data, uint32
 {
     if (slot >= APP_SLOT_COUNT)
         return APP_ERR_SLOT;
+#ifdef ENABLE_JAPANESE
+    /* RxJa: the placeholder's header page (header, map) is not for hosts; the
+     * map lists only reserved pages, so nothing past it exists to write. */
+    if (app_is_reserve_slot(slot))
+        return APP_ERR_CAP;
+#endif
     if (offset > APP_SECTOR_SIZE * (1u + APP_MAP_MAX) ||
         len > APP_SECTOR_SIZE * (1u + APP_MAP_MAX) - offset)
         return APP_ERR_SIZE;

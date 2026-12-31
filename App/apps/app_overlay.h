@@ -312,6 +312,12 @@ uint8_t APP_RunSilentService(uint8_t slot);
  * Until it has run, launches are not logged. */
 uint8_t APP_ResumeOverlay(void);
 
+#ifdef ENABLE_JAPANESE
+/* RxJa: write the placeholder app that lists the Japanese data pages, if its
+ * slot is blank. Called at boot, before the host can talk to the radio. */
+void APP_ReserveJapaneseData(void);
+#endif
+
 /* Set when an app staged a VFO or memory selection: the Apps menu then hands
  * back to the main screen and clears it. */
 extern bool gAppVfoExit;
