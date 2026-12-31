@@ -256,10 +256,22 @@ void BK4819_WriteRegister(BK4819_REGISTER_t Register, uint16_t Data)
 #ifdef ENABLE_RX_ONLY
     // Chip-level TX lock: every path (radio, foxhunt, overlay apps, UART
     // register writes) ends up here, so the PA can never be driven.
+    // Only the low 7 bits address a register on the bus (bit 7 is the read
+    // flag): compare on those, so that no out-of-range value slips past.
+    Register = (BK4819_REGISTER_t)(Register & 0x7Fu);
     if (Register == BK4819_REG_30)
         Data &= ~BK4819_REG_30_ENABLE_PA_GAIN;
     else if (Register == BK4819_REG_36)
         Data = 0;   // PA bias 0 V, PA-CTL output disabled
+    else if (Register == BK4819_REG_33)
+        // GPIO output levels: PA_ENABLE (GPIO1) is never driven high, even by
+        // an overlay app writing the register directly (bk_write)
+        Data &= (uint16_t)~(0x40u >> BK4819_GPIO1_PIN29_PA_ENABLE);
+    else if (Register == BK4819_REG_35)
+        // GPIO output type: bits 11:8 select what drives GPIO1; 0 keeps it the
+        // plain output of REG_33 above, so no internal signal (squelch,
+        // interrupt...) can drive PA_ENABLE. The resident code never writes it.
+        Data &= (uint16_t)~0x0F00u;
 #endif
     if (Register == BK4819_REG_30)
     {
