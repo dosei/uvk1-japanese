@@ -13,13 +13,17 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-// SPI region between the first 16 overlay-app slots (end 0x122000) and the voice
-// prompts (0x14C000), see the map in driver/mb_flash.h. Since F4HWN v6.3.0 the
-// app region is longer (48 slots; 64 since v7.0.0) and covers this region
-// (zero-based slots 16..36): safe only because RxJa builds no overlay loader,
-// see the #error in ja.c.
+// SPI region at the bottom of the overlay-app pool's high region: pool pages
+// 150..191 (the high region is numbered downward from 0x1CA000, so page 191 is
+// 0x18A000 and page 150 is 0x1B3000), right above the APRS RX log (0x188000,
+// not built in RxJa). See the map in driver/mb_flash.h. The firmware refuses
+// to erase or write these pages for any app (app_overlay.c, APP_PAGE_RESERVED)
+// so that installing apps never touches the Japanese data.
+// RxJa v3.0.0 and earlier kept it at 0x122000, inside the pool's low region,
+// where apps are installed first: an update from those versions has to write
+// the Japanese data again.
 // 0x0C0000..0x100000 is NOT free: it holds the multiboot config banks 1..4.
-#define JA_FLASH_BASE   0x122000u
+#define JA_FLASH_BASE   0x18A000u
 #define JA_FLASH_SIZE   0x02A000u
 #define JA_LINE_HEIGHT  12
 #define JA_TEXT_MAX     48          // longest translated UI string in bytes, incl. NUL

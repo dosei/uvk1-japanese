@@ -6,7 +6,7 @@ Uses the firmware's UART commands (ENABLE_JAPANESE, App/app/uart.c):
     0x0514 hello     -> 0x0515  latches the session timestamp
     0x0744 res write -> 0x0745  offset u32, len u16, timestamp u32, bytes
     0x0746 res read  -> 0x0747  offset u32, len u16 (<= 128)
-Offsets are relative to JA_FLASH_BASE (0x122000). The withdrawn test builds
+Offsets are relative to JA_FLASH_BASE (0x18A000 since v4.0.0, 0x122000 before). The withdrawn test builds
 (before the version numbers were restarted at v0.1.0) put the image at
 0x0C0000 over the multiboot config banks with commands 0x0740/0x0742; the IDs
 and the magic changed with the address so that neither this tool nor this
@@ -30,7 +30,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 OBFUSCATION = bytes([0x16, 0x6C, 0x14, 0xE6, 0x2E, 0x91, 0x0D, 0x40,
                      0x21, 0x35, 0xD5, 0x40, 0x13, 0x03, 0xE9, 0x80])
 CHUNK = 128
-FLASH_BASE = 0x122000      # JA_FLASH_BASE in App/ui/ja.h
+FLASH_BASE = 0x18A000      # JA_FLASH_BASE in App/ui/ja.h (pool page 191; v4.0.0+)
 REGION_SIZE = 0x2A000      # JA_FLASH_SIZE
 MAGIC = b'JF03'            # JA_MAGIC in App/ui/ja.c
 VERSION = 3                # JA_VERSION in App/ui/ja.c

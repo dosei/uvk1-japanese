@@ -7,7 +7,7 @@
 // Offsets are relative to JA_FLASH_BASE. Keep the constants in step with
 // upload.py, App/ui/ja.h and App/ui/ja.c.
 
-export const FLASH_BASE = 0x122000;   // JA_FLASH_BASE in App/ui/ja.h
+export const FLASH_BASE = 0x18A000;   // JA_FLASH_BASE in App/ui/ja.h (pool page 191; v4.0.0+)
 export const REGION_SIZE = 0x2A000;   // JA_FLASH_SIZE
 export const MAGIC = 'JF03';          // JA_MAGIC in App/ui/ja.c
 export const VERSION = 3;             // JA_VERSION in App/ui/ja.c

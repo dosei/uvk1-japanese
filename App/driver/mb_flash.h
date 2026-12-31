@@ -185,13 +185,14 @@ uint8_t MB_AssetWrite(uint8_t slot, uint32_t offset, const uint8_t *data, uint32
 /*   0x100000  multiboot state A (4 KiB marker)        ] shared               */
 /*   0x101000  multiboot state B (4 KiB marker)        ] redundant            */
 /*   0x102000  app pool, low region: pages 0-127 of 4 KiB (app_overlay.h)     */
-/*             RxJa: Japanese resource 0x122000-0x14BFFF (168 KiB, ui/ja.h)  */
-/*             sits inside this range. RxJa builds no overlay apps, so no     */
-/*             app install touches it (see the #error in ja.c); only its own  */
-/*             UART command 0x0744 writes it, and only inside that window.    */
 /*   0x182000  free (24 KiB)                                                  */
 /*   0x188000  APRS RX log (8 KiB, app/aprs.c)                                */
 /*   0x18A000  app pool, high region: pages 128-191, numbered downward        */
+/*             RxJa: Japanese resource 0x18A000-0x1B3FFF (168 KiB, ui/ja.h)  */
+/*             = pool pages 191..150. The overlay loader refuses those pages */
+/*             to every app (APP_PAGE_RESERVED in app_overlay.c); only the   */
+/*             RxJa UART command 0x0744 writes them, inside that window.     */
+/*             (RxJa v3.0.0 and earlier: 0x122000, in the low region.)       */
 /*   0x1CA000  firmware assets, 16 KiB per firmware slot (5 x 16 KiB)         */
 /*             (RxJa builds without ENABLE_FEAT_F4HWN_FW_ASSETS: unused)      */
 /*   0x1DE000  Sonic 4K interoperability reserve through 0x1FFFFF (136 KiB)    */

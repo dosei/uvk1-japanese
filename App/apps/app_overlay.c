@@ -16,8 +16,22 @@
 
 #include "apps/app_overlay.h"
 #include "apps/app_config_proxy.h"
+#ifdef ENABLE_JAPANESE
+    #include "ui/ja.h"
+#endif
 
 #ifdef ENABLE_FEAT_F4HWN_OVERLAY_APPS
+
+/* RxJa: pool pages that hold the Japanese data (ui/ja.h). No app may erase or
+ * write them: app_sector_addr() resolves none of them, APP_SlotErasePages()
+ * refuses a map that lists one. A page is reserved when its 4 KiB sector lies
+ * inside [JA_FLASH_BASE, JA_FLASH_BASE + JA_FLASH_SIZE). */
+#ifdef ENABLE_JAPANESE
+#define APP_PAGE_RESERVED(p) (APP_PAGE_BASE(p) >= JA_FLASH_BASE && \
+                              APP_PAGE_BASE(p) <  JA_FLASH_BASE + JA_FLASH_SIZE)
+#else
+#define APP_PAGE_RESERVED(p) false
+#endif
 
 #include <string.h>
 #include <stddef.h>   /* offsetof */
@@ -1117,7 +1131,7 @@ static uint32_t app_sector_addr(uint8_t slot, uint32_t sector)
         return 0u;
     PY25Q16_ReadBuffer(base + APP_MAP_OFFSET + offsetof(app_map_t, page) +
                        (sector - 1u) * sizeof(page), &page, sizeof(page));
-    if (page >= APP_POOL_PAGES || page == slot)
+    if (page >= APP_POOL_PAGES || page == slot || APP_PAGE_RESERVED(page))
         return 0u;
     return APP_PAGE_BASE(page);
 }
@@ -3081,6 +3095,12 @@ uint8_t APP_SlotErasePages(uint8_t slot)
     PY25Q16_InvalidateCache();
     if (!app_map_read(slot, m))
         return APP_ERR_SIZE;
+    /* RxJa: refuse the whole erase before touching anything when the map lists
+     * a page of the Japanese data. APP_ERR_CAP, not APP_ERR_SIZE: the hosts
+     * read SIZE here as "firmware without the app pool". */
+    for (uint32_t i = 0; i < m->count; i++)
+        if (APP_PAGE_RESERVED(m->page[i]))
+            return APP_ERR_CAP;
     for (uint32_t i = 0; i < m->count; i++)
         PY25Q16_SectorErase(APP_PAGE_BASE(m->page[i]));
     PY25Q16_InvalidateCache();

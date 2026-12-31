@@ -31,22 +31,18 @@
 #define SJIS_TRAILS     188u    // 0x40..0x7E, 0x80..0xFC
 #define SJIS_LEADS      39u     // 0x81..0x84, 0x88..0x9F, 0xE0..0xEA (JIS X 0208 rows)
 
-// The resource image sits at 0x122000, inside what F4HWN v7.0.0 calls its overlay
-// app region (0x102000, 64 slots x 8 KiB, up to 0x182000): zero-based slots
-// 16..36 cover us, and 37..63 run on over the factory voice prompts (0x14C000).
-// Only the overlay loader writes or erases those slots, and RxJa never builds
-// it: keep it so. (Other editions can still overwrite the image: Fusion installing
-// into app slots 17..37 (1-based), a Service FLASH COPY or a raw flash restore;
-// the manual says so.)
-#ifdef ENABLE_FEAT_F4HWN_OVERLAY_APPS
-#error "RxJa keeps the Japanese data inside the overlay-app flash region: build without ENABLE_FEAT_F4HWN_OVERLAY_APPS"
-#endif
-// v8 turned the fixed slots into a 4 KiB page pool: low half 0x102000..0x181FFF.
-_Static_assert(APP_POOL_LOW_BASE < JA_FLASH_BASE &&
-               JA_FLASH_BASE + JA_FLASH_SIZE <= APP_POOL_LOW_BASE + APP_POOL_LOW_PAGES * APP_SECTOR_SIZE,
+// The resource image sits at the bottom of the overlay-app pool's high region
+// (see ja.h): whole pool pages, refused to every app by the overlay loader
+// (APP_PAGE_RESERVED in app_overlay.c). Other editions do not know this: an
+// F4HWN Fusion in another multiboot slot installing apps into those pages, or a
+// raw flash restore, can still overwrite the image; the manual says so.
+_Static_assert(JA_FLASH_BASE == APP_POOL_HIGH_BASE &&
+               JA_FLASH_BASE + JA_FLASH_SIZE <= APP_POOL_HIGH_TOP,
                "overlay app pool geometry changed upstream: recheck where the Japanese data may live");
-_Static_assert(JA_FLASH_BASE + JA_FLASH_SIZE <= 0x14C000u,
-               "Japanese resource region runs into the voice prompts");
+_Static_assert((JA_FLASH_BASE % APP_SECTOR_SIZE) == 0u && (JA_FLASH_SIZE % APP_SECTOR_SIZE) == 0u,
+               "the Japanese data must fill whole pool pages");
+_Static_assert(JA_FLASH_BASE >= 0x18A000u,
+               "Japanese resource region runs into the APRS RX log");
 // The ASCII fallback above unpacks the small font itself, see Print().
 _Static_assert(ASCII_WIDTH == FONT_SMALL_WIDTH + 1u, "small font width changed upstream");
 
