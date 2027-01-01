@@ -158,9 +158,13 @@ jobs:
             mkdir -p "$dir"
             gh release download "$tag" -R "$GITHUB_REPOSITORY" -D "$dir" \
               -p f4hwn.rxja.bin -p ja_res.bin -p SHA256SUMS
-            # RxJaFM.app (v4.1.0+): optional, older releases predate it
-            if grep -qxF RxJaFM.app <<<"$assets"; then
-              gh release download "$tag" -R "$GITHUB_REPOSITORY" -D "$dir" -p RxJaFM.app
+            # RxJaFM.app (v4.1.0+): optional, older releases predate it.
+            # GitHub refuses .app release assets (macOS bundle blocklist), so
+            # it is uploaded zipped and unpacked here.
+            if grep -qxF RxJaFM.app.zip <<<"$assets"; then
+              gh release download "$tag" -R "$GITHUB_REPOSITORY" -D "$dir" -p RxJaFM.app.zip
+              unzip -o "$dir/RxJaFM.app.zip" -d "$dir"
+              rm -f "$dir/RxJaFM.app.zip"
             fi
             for f in $bins; do
               n=$(awk -v f="$f" '{ n = $2; sub(/^\*/, "", n); if (n == f) c++ } END { print c + 0 }' "$dir/SHA256SUMS")
