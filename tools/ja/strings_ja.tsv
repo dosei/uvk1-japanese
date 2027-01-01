@@ -58,6 +58,7 @@ SetVol	音量
 SetScn	SC速度
 SetSav	省電画面
 SetCfg	設定切替
+RfLog	受信ログ
 BatCal	電池校正
 BatTyp	電池種類
 SetNav	矢印操作
