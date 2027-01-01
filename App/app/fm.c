@@ -126,6 +126,47 @@ bool FM_FetchName(char *s, uint8_t Channel)
     return s[0] != 0;
 }
 
+// The name belongs to the frequency the PC tool wrote it for. When the radio puts another
+// frequency in a slot (save, delete, auto-scan), the old name is cut off by programming a 0
+// over its first byte: a 1->0 change, so no sector erase. The PC tool rewrites names whole.
+static void FM_ClearName(uint8_t Slot)
+{
+    const uint32_t Addr = FM_NAME_ADDR + (uint32_t)Slot * FM_NAME_LEN;
+    uint8_t First;
+
+    PY25Q16_ReadBuffer(Addr, &First, 1);
+    if (First != 0x00 && First != 0xFF) {
+        const uint8_t Zero = 0;
+        PY25Q16_WriteBuffer(Addr, &Zero, 1, false);
+    }
+}
+
+#ifdef ENABLE_FEAT_F4HWN_OVERLAY_APPS
+// Overlay apps cannot write flash while running (they execute from the sector
+// cache a write would reuse), so a slot write only records which names to
+// detach; the overlay loader applies them after app_main returns, right
+// before SETTINGS_SaveFM commits the table.
+static uint8_t gFM_NameClearMask[(FM_CHANNELS_MAX + 7u) / 8u];
+
+void FM_OverlaySlotWrite(uint8_t Slot, uint16_t Frequency)
+{
+    if (Slot >= FM_CHANNELS_MAX)
+        return;
+    if (gFM_Channels[Slot] != Frequency)
+        gFM_NameClearMask[Slot / 8u] |= 1u << (Slot % 8u);
+    gFM_Channels[Slot] = Frequency;
+}
+
+void FM_OverlayCommitNames(void)
+{
+    for (uint8_t i = 0; i < FM_CHANNELS_MAX; i++)
+        if (gFM_NameClearMask[i / 8u] & (1u << (i % 8u))) {
+            FM_ClearName(i);
+            gFM_NameClearMask[i / 8u] &= ~(1u << (i % 8u));
+        }
+}
+#endif
+
 bool FM_CheckValidChannel(uint8_t Channel)
 {
     return  Channel < ARRAY_SIZE(gFM_Channels) && 
@@ -194,20 +235,8 @@ void FM_TurnOff(void)
     #endif
 }
 
-// The name belongs to the frequency the PC tool wrote it for. When the radio puts another
-// frequency in a slot (save, delete, auto-scan), the old name is cut off by programming a 0
-// over its first byte: a 1->0 change, so no sector erase. The PC tool rewrites names whole.
-static void FM_ClearName(uint8_t Slot)
-{
-    const uint32_t Addr = FM_NAME_ADDR + (uint32_t)Slot * FM_NAME_LEN;
-    uint8_t First;
-
-    PY25Q16_ReadBuffer(Addr, &First, 1);
-    if (First != 0x00 && First != 0xFF) {
-        const uint8_t Zero = 0;
-        PY25Q16_WriteBuffer(Addr, &Zero, 1, false);
-    }
-}
+// FM_ClearName now lives above the embedded guard: the overlay loader's
+// deferred commit path (FM_OverlayCommitNames) needs it too.
 
 static void FM_StoreSlot(uint8_t Slot, uint16_t Frequency)
 {

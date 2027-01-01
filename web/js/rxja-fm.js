@@ -9,7 +9,7 @@
 // Japanese data that has the Shift_JIS table (0x0748 flag bit 1).
 
 import { Radio, RadioError } from './rxja.js?v=3';
-import * as F from './rxja-fmmap.js?v=3';
+import * as F from './rxja-fmmap.js?v=4';
 import { loadTable, formatReport, writeCsv, prob } from './rxja-csv.js?v=3';
 import { encodeName, byteLength } from './rxja-sjis.js';
 

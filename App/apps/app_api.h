@@ -78,7 +78,7 @@
  *      rflog_ctl walks and clears the resident RX/TX log; flash_ctl provides
  *      raw external-Flash operations for trusted service apps. */
 #define APP_ABI_MAJOR  1u
-#define APP_API_LEVEL  5u
+#define APP_API_LEVEL  6u
 
 /* App name length in app_header_t, the name handoff() takes (API level 3). */
 #define APP_NAME_LEN    16
@@ -269,14 +269,17 @@ _Static_assert(sizeof(app_gnss_tz_t) == 4u, "app_gnss_tz_t layout must stay stab
 #define APP_RADIO_SPECTRUM_BW_SHIFT    16u
 #define APP_RADIO_ERROR         (-1)
 
-/* Broadcast FM shared state (mirrors gEeprom.FM_*), read/written via fm_state. */
-#define APP_FM_CH_MAX 48
+/* Broadcast FM shared state (mirrors gEeprom.FM_*), read/written via fm_state.
+ * RxJa: the shared table (fm_channels) holds 128 stations (FM_CHANNELS_MAX in
+ * the firmware's misc.h); upstream apps built against 48 keep working, they
+ * only see the first 48. */
+#define APP_FM_CH_MAX 128
 typedef struct {
     uint16_t freq_playing;   /* current tuned frequency (0.1 MHz) */
     uint16_t sel_freq;       /* last VFO frequency                */
     uint8_t  band;           /* 0..3                              */
     uint8_t  is_mr;          /* memory mode                       */
-    uint8_t  sel_ch;         /* selected memory channel 0..47     */
+    uint8_t  sel_ch;         /* selected memory channel 0..127    */
 } app_fm_state_t;
 
 /* Pointer-free BEAM channel description.  The resident bridge translates this
@@ -997,6 +1000,34 @@ typedef struct app_api {
     int32_t (*flash_ctl)(uint8_t op, uint32_t address, void *buffer,
                          uint16_t size);
 
+    /* ---- API level 6 (RxJa): Japanese text, FM names, main-RX watch ---- */
+    /* True when the Japanese data image carries the Shift_JIS -> glyph
+     * table (RxJa). NULL without ENABLE_JAPANESE. */
+    bool     (*ja_sjis_ready)(void);
+    /* Draw a Shift_JIS string (ASCII and half-width katakana pass through)
+     * into the frame buffer at pixel row y, inside [start,end). Returns the
+     * width drawn, for right alignment. Falls back to the small font with no
+     * image. NULL without ENABLE_JAPANESE. */
+    uint8_t  (*ja_print_sjis)(const char *s, uint8_t start, uint8_t end, uint8_t y);
+    /* Copy station ch's Shift_JIS name (FM_NAME_LEN bytes, NUL-terminated,
+     * trailing spaces trimmed) into buf; false when empty or out of range.
+     * NULL without ENABLE_FMRADIO. */
+    bool     (*fm_name_read)(uint8_t ch, char *buf);
+    /* Set station ch's frequency (0.1 MHz, 0xFFFF frees the slot). Detaches
+     * a name left for another frequency, like the resident store does, and
+     * stages the table: the loader commits it to flash after app_main
+     * returns (call fm_commit too). NULL without ENABLE_FMRADIO. */
+    void     (*fm_slot_write)(uint8_t ch, uint16_t freq);
+    /* Poll the main channel while FM plays: pumps the BK4819 squelch
+     * interrupts itself (the resident loop is not running). Returns 1 while
+     * the main channel is receiving, 0 otherwise. With yield true, the first
+     * opening of the squelch also powers the BK1080 down so the main channel
+     * is heard; pass false while an FM scan owns the radio (the flags are
+     * still pumped, so the resident resumes from a consistent state). The
+     * app re-enters FM (fm_enter) when it is done waiting. NULL without
+     * ENABLE_FMRADIO. */
+    uint8_t  (*fm_rx_watch)(bool yield);
+
 } app_api_t;
 
 /* Longest MyCall callsign (my_call needs a buffer one byte longer). */
@@ -1031,7 +1062,12 @@ _Static_assert(offsetof(app_api_t, handoff) == 356u &&
                offsetof(app_api_t, my_call_set) == 428u &&
                offsetof(app_api_t, rflog_ctl) == 432u &&
                offsetof(app_api_t, flash_ctl) == 436u &&
-               sizeof(app_api_t) == 440u,
+               offsetof(app_api_t, ja_sjis_ready) == 440u &&
+               offsetof(app_api_t, ja_print_sjis) == 444u &&
+               offsetof(app_api_t, fm_name_read) == 448u &&
+               offsetof(app_api_t, fm_slot_write) == 452u &&
+               offsetof(app_api_t, fm_rx_watch) == 456u &&
+               sizeof(app_api_t) == 460u,
                "app_api_t is append-only: every edition shares this layout");
 
 /* Wrap-safe modular ordering for deadlines less than half a cycle-counter

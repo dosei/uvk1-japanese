@@ -59,6 +59,15 @@ uint8_t FM_FindNextChannel(uint8_t Channel, uint8_t Direction);
 int     FM_ConfigureChannelState(void);
 int     FM_CheckFrequencyLock(uint16_t Frequency, uint16_t LowerLimit);
 
+#ifdef ENABLE_FEAT_F4HWN_OVERLAY_APPS
+// Deferred slot writes for the overlay FM app: no flash write while an app
+// runs, so FM_OverlaySlotWrite stages the table in RAM (recording names to
+// detach) and the loader applies them via FM_OverlayCommitNames after
+// app_main returns, just before SETTINGS_SaveFM.
+void    FM_OverlaySlotWrite(uint8_t Slot, uint16_t Frequency);
+void    FM_OverlayCommitNames(void);
+#endif
+
 #ifdef ENABLE_FMRADIO_EMBEDDED
 extern bool              gFmRadioMode;
 extern uint8_t           gFmRadioCountdown_500ms;

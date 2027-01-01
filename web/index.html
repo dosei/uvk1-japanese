@@ -119,6 +119,10 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>
                 <span class="nav-item-label" data-i18n="studio_nav_flash">Flash Firmware</span>
             </button>
+            <button class="nav-item" data-route="install" data-app="tools" data-tool-view="install" data-name="Stepped install">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+                <span class="nav-item-label">まとめて更新</span>
+            </button>
             <button class="nav-item" data-route="ja-data" data-app="tools" data-tool-view="ja-data" data-name="Japanese data" data-section-i18n="studio_nav_ja_data">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/></svg>
                 <span class="nav-item-label" data-i18n="studio_nav_ja_data">Japanese data</span>
@@ -377,6 +381,23 @@
                         <div class="progress-fill" id="rxjaJaFill"></div>
                         <div class="progress-label" id="rxjaJaLabel"></div>
                     </div>
+                </section>
+            </div>
+
+            <div class="tool-view" id="install-content" role="region" hidden>
+                <p class="tab-description">ファームウェア・日本語データ・FMラジオアプリ（RxJaFM）を順に書き込みます。v4.1.0 以降の RxJa では FM ラジオはアプリとして導入します。</p>
+                <div class="rxja-actions rxja-mem-toolbar">
+                    <select id="rxjaInstallVersion" aria-label="版"></select>
+                    <button id="rxjaInstallStart" type="button">まとめて書き込む</button>
+                    <button id="rxjaInstallNoFw" type="button" disabled>ファーム以外（日本語データ＋FMアプリ）</button>
+                </div>
+                <section class="rxja-panel" id="rxjaInstallPanel" data-state="idle" aria-live="polite">
+                    <ol class="rxja-steps">
+                        <li id="rxjaStepFw" data-state="idle"><span class="rxja-step-name">① ファームウェア</span><span class="rxja-step-status"></span></li>
+                        <li id="rxjaStepJa" data-state="idle"><span class="rxja-step-name">② 日本語データ</span><span class="rxja-step-status"></span></li>
+                        <li id="rxjaStepApp" data-state="idle"><span class="rxja-step-name">③ FMラジオアプリ</span><span class="rxja-step-status"></span></li>
+                    </ol>
+                    <p class="rxja-status" id="rxjaInstallSummary"></p>
                 </section>
             </div>
 
@@ -890,12 +911,13 @@
 <script src="js/rf-log.js?v=5"></script>
     <script src="js/k5viewer.js?v=31"></script>
 <script src="js/keypad-detach.js?v=1"></script>
-<script src="js/flash.js?v=25"></script>
+<script src="js/flash.js?v=26"></script>
 <script src="js/flash-catalog.js?v=20"></script>
 <script src="js/app-catalog.js?v=2"></script>
 <script src="js/studio.js?v=16"></script>
 <script type="module" src="js/rxja-ja.js?v=5"></script>
 <script type="module" src="js/rxja-mem.js?v=5"></script>
-<script type="module" src="js/rxja-fm.js?v=9"></script>
+<script type="module" src="js/rxja-fm.js?v=10"></script>
+<script type="module" src="js/rxja-install.js?v=1"></script>
 </body>
 </html>

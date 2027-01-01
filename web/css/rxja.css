@@ -304,3 +304,14 @@
 .rxja-noscript h1 { margin: 0 0 6px; font-size: 18px; }
 .rxja-noscript p { margin: 0 0 6px; }
 .rxja-noscript a { color: var(--accent); }
+
+/* Stepped installer (rxja-install.js): three step rows with a state colour */
+.rxja-steps{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.rxja-steps li{display:flex;gap:10px;align-items:baseline;padding:8px 10px;border:1px solid rgba(127,127,127,.35);border-radius:6px}
+.rxja-steps .rxja-step-name{font-weight:600;white-space:nowrap}
+.rxja-steps .rxja-step-status{flex:1;min-width:0;overflow-wrap:anywhere}
+.rxja-steps li[data-state="active"]{border-color:#2b6cb0}
+.rxja-steps li[data-state="done"]{border-color:#2f855a}
+.rxja-steps li[data-state="error"]{border-color:#c53030}
+.rxja-steps li[data-state="skip"]{opacity:.6}
+#install-content select{max-width:100%}

@@ -573,6 +573,7 @@ async function maybeLoadFirmwareFromQuery() {
 window.UVStudioFlash = Object.freeze({
   loadFirmwareFromURL,
   useLocalFirmware,
+  flashNow,
   loadSlotFirmwareFromURL,
   useLocalSlotFirmware: () => useLocalSlotFirmware(),
   loadAppFromURL,
@@ -1002,12 +1003,16 @@ function arrayToHex(arr) {
 }
 
 // ========== FLASH FIRMWARE (from original flash.js) ==========
-flashBtn.addEventListener('click', async () => {
-  if (!firmwareData) return;
+flashBtn.addEventListener('click', () => flashNow());
+
+// The flash button's flow, factored out so the RxJa stepped installer can
+// drive the same proven pipeline from its own view.
+async function flashNow() {
+  if (!firmwareData) return false;
   // Snapshot the buffer so a download finishing mid-flash cannot swap it out.
   const fw = firmwareData;
   const operation = beginToolsOperation('flash-firmware', true);
-  if (!operation) return;
+  if (!operation) return false;
   let flashedPort = null;
   try {
     if (!port) await connect();
@@ -1020,8 +1025,14 @@ flashBtn.addEventListener('click', async () => {
     endToolsOperation(operation);
   }
   // RxJa: continue with the Japanese data once the radio reboots into RxJa.
-  if (flashedPort) window.RxJaData?.afterFlash({ port: flashedPort, fileName: firmwareFileName });
-});
+  // The stepped installer takes over the chain when it drove this flash.
+  if (flashedPort) {
+    const handoff = window.RxJaInstall?.afterFlash;
+    if (handoff) handoff({ port: flashedPort, fileName: firmwareFileName });
+    else window.RxJaData?.afterFlash({ port: flashedPort, fileName: firmwareFileName });
+  }
+  return Boolean(flashedPort);
+}
 
 async function flashFirmware(fw) {
   hideChirpDriverOffer();

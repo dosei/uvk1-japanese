@@ -158,6 +158,10 @@ jobs:
             mkdir -p "$dir"
             gh release download "$tag" -R "$GITHUB_REPOSITORY" -D "$dir" \
               -p f4hwn.rxja.bin -p ja_res.bin -p SHA256SUMS
+            # RxJaFM.app (v4.1.0+): optional, older releases predate it
+            if grep -qxF RxJaFM.app <<<"$assets"; then
+              gh release download "$tag" -R "$GITHUB_REPOSITORY" -D "$dir" -p RxJaFM.app
+            fi
             for f in $bins; do
               n=$(awk -v f="$f" '{ n = $2; sub(/^\*/, "", n); if (n == f) c++ } END { print c + 0 }' "$dir/SHA256SUMS")
               if [ "$n" -ne 1 ]; then
@@ -200,6 +204,9 @@ jobs:
                   "published_at": r.get("publishedAt") or "",
                   "firmware": entry(tag, "f4hwn.rxja.bin"),
                   "ja": entry(tag, "ja_res.bin"),
+                  "app": entry(tag, "RxJaFM.app")
+                         if os.path.exists(os.path.join(site, f"firmware/{tag}/RxJaFM.app"))
+                         else None,
               })
           releases.sort(key=lambda r: r["published_at"], reverse=True)
 

@@ -5,10 +5,10 @@
 // two flash sectors that the 16-bit EEPROM window of 0x051B / 0x051D exposes
 // (App/driver/eeprom_compat.c, App/app/fm.c):
 //
-//   0xD000  header  u32 magic 'RFM1' (0x314D4652, little endian), u16 count (100),
+//   0xD000  header  u32 magic 'RFM1' (0x314D4652, little endian), u16 count,
 //                   u16 flags (0xFFFE: bit 0 clear = the name sector is initialized)
-//   0xD008  100 x u16 frequency in 0.1 MHz, 0xFFFF = empty slot
-//   0xE000  100 x 20 bytes station name, Shift_JIS, NUL (or 0xFF) padded
+//   0xD008  128 x u16 frequency in 0.1 MHz, 0xFFFF = empty slot (100 before v4.1.0)
+//   0xE000  128 x 20 bytes station name, Shift_JIS, NUL (or 0xFF) padded
 //
 // Order of writes matters (see planWrites): names first, the frequencies next and the header
 // last, because a radio that finds no valid header at start-up replaces the sector by the old
@@ -17,7 +17,7 @@
 import { encodeName, decodeName } from './rxja-sjis.js';
 import { rowProb } from './rxja-csv.js?v=3';
 
-export const COUNT = 100;
+export const COUNT = 128;             // FM_CHANNELS_MAX since v4.1.0 (was 100)
 export const NAME_LEN = 20;                 // bytes: ten full-width characters = one line of the screen
 export const EMPTY = 0xFFFF;
 export const MAGIC = 0x314D4652;            // "RFM1"
@@ -54,7 +54,11 @@ function u32(image, a) {
 
 // The sector holds a table this firmware wrote (otherwise the radio is about to rebuild it)
 export function hasMagic(image) {
-  return u32(image, HDR_BASE) === MAGIC && u16(image, HDR_BASE + 4) === COUNT;
+  // count is what the writing firmware's FM_CHANNELS_MAX was: 100 up to v4.0.0,
+  // 128 from v4.1.0. Both are tables this layout can read.
+  if (u32(image, HDR_BASE) !== MAGIC) return false;
+  const n = u16(image, HDR_BASE + 4);
+  return n === COUNT || n === 100;
 }
 
 // ---------- frequencies ----------

@@ -204,6 +204,7 @@ static struct {
     bool silent_service;   /* one-shot worker: no UI/backlight/resume journal */
 #ifdef ENABLE_FMRADIO
     bool fm_dirty;
+    bool fm_watch_rx;      /* fm_rx_watch: main channel currently receiving */
 #endif
     uint8_t pending_kind;  /* 0 = none, 1 = BEAM/VFO, 2 = memory */
     bool shortcuts_cached;
@@ -1795,6 +1796,51 @@ static void app_fm_state(app_fm_state_t *s, bool write)
     }
 }
 static void app_fm_commit(void) { app_state.fm_dirty = true; }
+
+static bool app_fm_name_read(uint8_t ch, char *buf) { return FM_FetchName(buf, ch); }
+
+/* Poll the main channel for the FM app. The resident loop is not running
+ * while the app owns the foreground, so the BK4819 interrupt flags would
+ * pile up unread: pump the squelch ones here, keeping g_SquelchLost true
+ * to life for when the resident resumes (other flags are dropped, the
+ * same sovereign-app trade the other radio apps make). On the squelch
+ * opening, power the BK1080 down exactly as APP_StartListening does for
+ * the resident FM, so the main channel is heard through the amp the FM
+ * was already using. Bringing FM back is the app's business: it calls
+ * fm_enter again once its return timer has run out. */
+static uint8_t app_fm_rx_watch(bool yield)
+{
+    while (BK4819_ReadRegister(BK4819_REG_0C) & 1u) {
+        BK4819_WriteRegister(BK4819_REG_02, 0u);       /* clear the latches */
+        const uint16_t f = BK4819_ReadRegister(BK4819_REG_02);
+        if (f & (1u << 2)) {                           /* sqlLost */
+            g_SquelchLost = true;
+            BK4819_ToggleGpioOut(BK4819_GPIO6_PIN2_GREEN, true);
+        }
+        if (f & (1u << 3)) {                           /* sqlFound */
+            g_SquelchLost = false;
+            BK4819_ToggleGpioOut(BK4819_GPIO6_PIN2_GREEN, false);
+        }
+    }
+    if (!g_SquelchLost)
+        app_state.fm_watch_rx = false;
+    else if (yield && !app_state.fm_watch_rx) {
+        app_state.fm_watch_rx = true;
+        BK1080_Init0();
+    }
+    return g_SquelchLost ? 1u : 0u;
+}
+#endif
+
+#ifdef ENABLE_JAPANESE
+/* RxJa: the resident Japanese renderer, for the overlay FM app. The image
+ * is read straight over SPI (never through the sector cache the app runs
+ * from), so this is safe while an app executes. */
+static bool    app_ja_sjis_ready(void) { return UI_JaSjisReady(); }
+static uint8_t app_ja_print_sjis(const char *s, uint8_t start, uint8_t end, uint8_t y)
+{
+    return UI_JaPrintSjis(s, start, end, y);
+}
 #endif
 
 /* Internal callers discard the header on failure, so read directly into their
@@ -2603,6 +2649,13 @@ static const app_api_t app_api = {
     .fm_channels      = gFM_Channels,
     .fm_state         = app_fm_state,
     .fm_commit        = app_fm_commit,
+    .fm_name_read     = app_fm_name_read,
+    .fm_slot_write    = FM_OverlaySlotWrite,
+    .fm_rx_watch      = app_fm_rx_watch,
+#endif
+#ifdef ENABLE_JAPANESE
+    .ja_sjis_ready    = app_ja_sjis_ready,
+    .ja_print_sjis    = app_ja_print_sjis,
 #endif
     .nav_dir          = app_nav_dir,
 #ifdef ENABLE_FEAT_F4HWN_OVERLAY_BEAM
@@ -2846,6 +2899,7 @@ static uint8_t app_launch(uint8_t slot)
     app_rng_mix();
 #ifdef ENABLE_FMRADIO
     app_state.fm_dirty = false;
+    app_state.fm_watch_rx = false;
 #endif
     app_state.pending_kind = 0u;
 
@@ -2940,9 +2994,10 @@ static uint8_t app_launch(uint8_t slot)
     app_cfg_commit(slot, h.name);
     app_my_call_commit();
 #ifdef ENABLE_FMRADIO
-    /* Commit the FM config + 48 channels the app edited (shared with resident FM). */
+    /* Commit the FM config + channels the app edited (shared with resident FM). */
     if (app_state.fm_dirty) {
         app_state.fm_dirty = false;
+        FM_OverlayCommitNames();   /* detach names of rewritten slots first */
         SETTINGS_SaveFM();
         PY25Q16_InvalidateCache();
     }
