@@ -390,7 +390,8 @@ async function startRun({ withFirmware }) {
       // flash.js owns the serial port during this step (it asks for the port
       // itself); hold no claim of our own until it is done.
       setStep('rxjaStepFw', 'active', 'ファームを取得中…');
-      await window.UVStudioFlash.loadFirmwareFromURL(entry.firmware.path);
+      // flash.js resolves its URLs with new URL(): hand it an absolute one
+      await window.UVStudioFlash.loadFirmwareFromURL(new URL(entry.firmware.path, location.href).href);
       // Take over flash.js's post-flash chain for this run only.
       window.RxJaInstall = { afterFlash: p => { flashedPort = p.port; } };
       setStep('rxjaStepFw', 'active', '書き込み中…（ブートローダの待ち受けはブートローダ画面の指示に従ってください）');
