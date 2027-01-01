@@ -360,6 +360,16 @@ void Main(void)
 
             #ifdef ENABLE_FMRADIO
                 case 3:
+                    #ifdef ENABLE_FEAT_F4HWN_OVERLAY_APPS
+                    /* RxJa: with the FM radio an app, nothing rewrites this
+                     * flag any more (the resume journal owns "back into the
+                     * app the radio was switched off in"). Consume it once,
+                     * before the launch: up to v4.0.0 a power-off inside the
+                     * FM left it at 3, and it would start the app at every
+                     * power-on. */
+                    gEeprom.CURRENT_STATE = 0;
+                    SETTINGS_WriteCurrentState();
+                    #endif
                     ACTION_FM();
                     GUI_SelectNextDisplay(gRequestDisplayScreen);
                     break;

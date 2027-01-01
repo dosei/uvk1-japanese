@@ -193,7 +193,7 @@
                 "ENABLE_FEAT_F4HWN_APRS": false,
                 "ENABLE_FEAT_F4HWN_EXT_FLASH_RW": false,
                 "EDITION_STRING": "UVK1-RxJa",
-                "RXJA_VERSION_STRING": "v4.1.0",
+                "RXJA_VERSION_STRING": "v4.1.1",
                 "TARGET": "f4hwn.rxja"
             }
         }
