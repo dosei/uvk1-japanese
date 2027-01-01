@@ -408,4 +408,14 @@ bool SETTINGS_FetchRfLog(void);
 void SETTINGS_SaveRfLog(bool on);
 #endif
 
+#if defined(ENABLE_RXJA_PRESET) && defined(ENABLE_FEAT_F4HWN_OVERLAY_APPS)
+// F+7 menu: 1 = the overlay-apps menu, 0 (and any missing marker) = the
+// range-scan presets, at 0xA19C..0xA19D, right after RfLog. Missing = presets,
+// so an upgraded radio keeps the key it had.
+#define SETTINGS_F7_APPS_ADDR  0x00A19Cu
+#define SETTINGS_F7_APPS_MAGIC 0xC2u
+bool SETTINGS_FetchF7Apps(void);
+void SETTINGS_SaveF7Apps(bool apps);
+#endif
+
 #endif

@@ -272,8 +272,14 @@ static void processFKeyFunction(const KEY_Code_t Key, const bool beep)
 
         case KEY_7:
 #ifdef ENABLE_RXJA_PRESET
-            // RxJa: F + 7 and a long 7 open the range-scan presets
-            PRESET_Open();
+#if defined(ENABLE_FEAT_F4HWN_OVERLAY_APPS)
+            // RxJa: F + 7 and a long 7 open the range-scan presets, or the
+            // overlay-apps menu when the F+7 menu says so (default: presets)
+            if (SETTINGS_FetchF7Apps())
+                APP_MenuOpen(0xFFu);
+            else
+#endif
+                PRESET_Open();
 #else
             // F + 7 opens the overlay-apps menu when that support is built;
             // otherwise it launches the resident game (GAME); otherwise VOX.

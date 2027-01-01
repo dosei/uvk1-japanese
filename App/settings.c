@@ -1416,6 +1416,22 @@ void SETTINGS_SaveRfLog(bool on)
 }
 #endif
 
+#if defined(ENABLE_RXJA_PRESET) && defined(ENABLE_FEAT_F4HWN_OVERLAY_APPS)
+/* F+7 menu: apps menu or presets; presets without the marker (upgrade). */
+bool SETTINGS_FetchF7Apps(void)
+{
+    uint8_t rec[2];
+    PY25Q16_ReadBuffer(SETTINGS_F7_APPS_ADDR, rec, sizeof(rec));
+    return rec[1] == SETTINGS_F7_APPS_MAGIC && rec[0] == 1u;
+}
+
+void SETTINGS_SaveF7Apps(bool apps)
+{
+    const uint8_t rec[2] = { apps ? 1u : 0u, SETTINGS_F7_APPS_MAGIC };
+    PY25Q16_WriteBuffer(SETTINGS_F7_APPS_ADDR, rec, sizeof(rec), false);
+}
+#endif
+
 /* The APRS options: packed flags and a format marker. The legacy record held
  * only AprsRx, as byte 0. */
 uint8_t SETTINGS_FetchAprsOptions(void)

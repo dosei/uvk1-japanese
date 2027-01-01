@@ -345,6 +345,9 @@ int MENU_GetLimits(uint8_t menu_id, int32_t *pMin, int32_t *pMax)
 #ifdef ENABLE_FEAT_F4HWN_RXTX_LOG
         case MENU_RF_LOG:
 #endif
+#if defined(ENABLE_RXJA_PRESET) && defined(ENABLE_FEAT_F4HWN_OVERLAY_APPS)
+        case MENU_F7_MODE:
+#endif
             //*pMin = 0;
             *pMax = 1;
             break;
@@ -940,6 +943,11 @@ void MENU_AcceptSetting(void)
             RXTX_LOG_SetEnabled(gSubMenuSelection != 0);
             break;
 #endif
+#if defined(ENABLE_RXJA_PRESET) && defined(ENABLE_FEAT_F4HWN_OVERLAY_APPS)
+        case MENU_F7_MODE:
+            SETTINGS_SaveF7Apps(gSubMenuSelection != 0);
+            break;
+#endif
 
 #ifdef ENABLE_FEAT_F4HWN_APRS
         case MENU_APRS:
@@ -1369,6 +1377,11 @@ void MENU_ShowCurrentSetting(void)
 #ifdef ENABLE_FEAT_F4HWN_RXTX_LOG
         case MENU_RF_LOG:
             gSubMenuSelection = RXTX_LOG_IsEnabled();
+            break;
+#endif
+#if defined(ENABLE_RXJA_PRESET) && defined(ENABLE_FEAT_F4HWN_OVERLAY_APPS)
+        case MENU_F7_MODE:
+            gSubMenuSelection = SETTINGS_FetchF7Apps() ? 1 : 0;
             break;
 #endif
 

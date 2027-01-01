@@ -132,6 +132,15 @@ const char gSubMenu_OFF_ON[][4] FW_ASSET =
     "ON"
 };
 
+#if defined(ENABLE_RXJA_PRESET) && defined(ENABLE_FEAT_F4HWN_OVERLAY_APPS)
+// F+7 menu: what the F+7 key opens.
+const char gSubMenu_F7[][7] FW_ASSET =
+{
+    "PRESET",
+    "APPS"
+};
+#endif
+
 const char* gSubMenu_NA = "N/A";
 
 #ifdef ENABLE_FEAT_F4HWN_CPY_CFG
@@ -538,6 +547,9 @@ static const uint8_t CatKeys[]    = {
     MENU_F1SHRT, MENU_F1LONG, MENU_F2SHRT, MENU_F2LONG, MENU_MLONG, MENU_AUTOLK, MENU_SET_LCK,
     MENU_SET_KEY,
     MENU_SET_PTT, MENU_1_CALL,
+#if defined(ENABLE_RXJA_PRESET) && defined(ENABLE_FEAT_F4HWN_OVERLAY_APPS)
+    MENU_F7_MODE,
+#endif
 };
 static const uint8_t CatPower[]   = {
     MENU_SAVE, MENU_BAT_TXT,

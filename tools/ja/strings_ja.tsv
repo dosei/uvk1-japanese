@@ -83,6 +83,8 @@ items	項目
 @width 78	right column of the menu screen (values). OFF/ON, numbers, units and
 #	abbreviations (FM, AM, VFO, PTT, VOX, ...) stay in English on purpose.
 WIDE	広帯域
+PRESET	プリセット
+APPS	アプリ
 NARROW	狭帯域
 NARROWER	超狭帯域
 FREQ	周波数
