@@ -31,6 +31,9 @@ sys.modules['wx'] = types.ModuleType('wx')      # the driver only uses wx for se
 
 from chirp import chirp_common, errors, memmap  # noqa: E402
 from chirp.drivers import generic_csv           # noqa: E402
+generic_csv._ = lambda s: s   # headless run: current CHIRP master logs unknown CSV
+                              # headers through gettext _(), which the GUI app
+                              # normally installs for it
 
 spec = importlib.util.spec_from_file_location('chirp.drivers.f4hwn_golden', driver_path)
 drv = importlib.util.module_from_spec(spec)
