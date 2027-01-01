@@ -213,7 +213,7 @@ test('mergePreset keeps stored stations, fills free numbers, skips known frequen
   assert.equal(r.skipped, 1);           // 88.1 already stored, its slot is not renamed
   assert.deepEqual(r.stations.map(s => [s.number, s.freq]), [[0, 765], [1, 801], [2, 802], [33, 881]]);
   // full table
-  const full = Array.from({ length: 100 }, (_, i) => ({ number: i, freq: 700 + i, name: '' }));
+  const full = Array.from({ length: F.COUNT }, (_, i) => ({ number: i, freq: 700 + i, name: '' }));
   assert.equal(F.mergePreset(full, [{ freq: 1000, name: 'x' }]).full, 1);
 });
 

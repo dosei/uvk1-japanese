@@ -89,6 +89,18 @@ export async function sha256hex(data) {
   return Array.from(d, b => b.toString(16).padStart(2, '0')).join('');
 }
 
+// A data file (preset, manifest, firmware image) as bytes. The offline build
+// (tools/offline/) embeds copies in RxJaOffline and this serves them from
+// there, because file:// pages cannot fetch(); on the Pages build the registry
+// is empty and this is a plain fetch, as it always was.
+export async function loadResource(url) {
+  const embedded = window.RxJaOffline ? window.RxJaOffline.bytes(url) : null;
+  if (embedded) return embedded;
+  const response = await fetch(url, { cache: 'no-cache' });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return new Uint8Array(await response.arrayBuffer());
+}
+
 export class Radio {
   // port: a SerialPort from navigator.serial.requestPort()
   constructor(port) {

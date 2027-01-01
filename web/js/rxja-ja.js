@@ -13,7 +13,7 @@
 // Serial access goes through UVStudioSerial as the 'rxja' client so the viewer
 // and tools never hold the port at the same time.
 
-import { Radio, RadioError, checkImage, sha256hex } from './rxja.js?v=3';
+import { Radio, RadioError, checkImage, sha256hex, loadResource } from './rxja.js?v=4';
 
 const PROBE_TIMEOUT_MS = 90000;   // give up waiting for the reboot after this
 const SLOW_HINT_MS = 10000;       // then suggest a manual power cycle
@@ -55,9 +55,7 @@ function sleepOrWake(ms, signal) {
 }
 
 async function fetchImage(ja) {
-  const response = await fetch(ja.url, { cache: 'no-cache' });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  const image = new Uint8Array(await response.arrayBuffer());
+  const image = await loadResource(ja.url);
   if (ja.sha256 && (await sha256hex(image)) !== ja.sha256) throw new Error(t('rxja_ja_hashbad'));
   const bad = checkImage(image);
   if (bad) throw new Error(bad);

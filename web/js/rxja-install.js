@@ -19,7 +19,7 @@
 // releases from v4.1.0 on also carry the FM app. "Without the firmware"
 // runs steps 2-3 only, for a radio already flashed.
 
-import { Radio, RadioError, checkImage, sha256hex } from './rxja.js?v=3';
+import { Radio, RadioError, checkImage, sha256hex, loadResource } from './rxja.js?v=4';
 
 const MANIFEST_URL = 'firmware/index.json';
 const APP_FILE = 'RxJaFM.app';
@@ -91,9 +91,7 @@ function crc32(bytes) {
 }
 
 async function fetchAsset(meta, what) {
-  const r = await fetch(meta.path, { cache: 'no-cache' });
-  if (!r.ok) throw new Error(`${what} (${meta.path}) を取得できません: HTTP ${r.status}`);
-  const data = new Uint8Array(await r.arrayBuffer());
+  const data = await loadResource(meta.path);
   const sum = await sha256hex(data);
   if (sum !== meta.sha256) throw new Error(`${what} の SHA-256 が合いません（転送が壊れた可能性）`);
   return data;
@@ -454,9 +452,7 @@ function cleanup() {
 async function loadManifest() {
   const sel = $('rxjaInstallVersion');
   try {
-    const r = await fetch(MANIFEST_URL, { cache: 'no-cache' });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    const index = await r.json();
+    const index = JSON.parse(new TextDecoder().decode(await loadResource(MANIFEST_URL)));
     state.releases = index.releases || [];
   } catch (e) {
     sel.innerHTML = `<option value="">版の一覧を取得できません (${e.message})</option>`;

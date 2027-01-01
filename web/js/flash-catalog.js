@@ -352,6 +352,11 @@
 
     async function fetchRxjaEntries() {
       try {
+        // Offline build: the manifest may be embedded (file:// blocks fetch).
+        const embedded = window.RxJaOffline ? window.RxJaOffline.bytes(RXJA_MANIFEST_URL) : null;
+        if (embedded) {
+          return rxjaEntriesFromManifest(JSON.parse(new TextDecoder().decode(embedded)), window.location.href);
+        }
         const response = await fetch(RXJA_MANIFEST_URL, { cache: 'no-cache' });
         if (!response.ok) return null;
         return rxjaEntriesFromManifest(await response.json(), window.location.href);

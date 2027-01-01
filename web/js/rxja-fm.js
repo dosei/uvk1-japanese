@@ -8,7 +8,7 @@
 // Names are Shift_JIS, 20 bytes (ten full-width characters); the radio shows them with the
 // Japanese data that has the Shift_JIS table (0x0748 flag bit 1).
 
-import { Radio, RadioError } from './rxja.js?v=3';
+import { Radio, RadioError, loadResource } from './rxja.js?v=4';
 import * as F from './rxja-fmmap.js?v=4';
 import { loadTable, formatReport, writeCsv, prob } from './rxja-csv.js?v=3';
 import { encodeName, byteLength } from './rxja-sjis.js';
@@ -441,9 +441,7 @@ el.clear.addEventListener('click', () => {
 
 async function loadPresets() {
   if (state.presets) return state.presets;
-  const r = await fetch(PRESETS_URL, { cache: 'no-cache' });
-  if (!r.ok) throw new Error(`${PRESETS_URL}: HTTP ${r.status}`);
-  const doc = await r.json();
+  const doc = JSON.parse(new TextDecoder().decode(await loadResource(PRESETS_URL)));
   if (doc.format !== 'rxja-fm-presets') throw new Error(t('rxja_fm_preset_bad'));
   state.presets = doc;
   return doc;

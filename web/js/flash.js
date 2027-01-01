@@ -531,6 +531,15 @@ async function loadFirmwareFromURL(url) {
 
     const urlObj = normalizeFirmwareDownloadURL(url);
 
+    // Offline build: the image may be embedded (file:// blocks fetch).
+    const embedded = window.RxJaOffline ? window.RxJaOffline.bytes(urlObj.toString()) : null;
+    if (embedded) {
+      const fname = (urlObj.pathname.split('/').pop() || 'firmware.bin').split('?')[0];
+      setFirmwareBuffer(embedded, fname);
+      cleanFirmwareUrlParams();
+      return;
+    }
+
     const res = await fetch(urlObj.toString(), { cache: 'no-cache', mode: 'cors', signal: controller.signal });
     if (!res.ok) {
       throw new Error(`${t('urlFetchError')} HTTP ${res.status}`);
@@ -543,11 +552,7 @@ async function loadFirmwareFromURL(url) {
 
     setFirmwareBuffer(buf, fname);
 
-    // Clean URL so refresh does not re-trigger auto-load
-    const clean = new URL(window.location.href);
-    clean.searchParams.delete('firmwareURL');
-    clean.searchParams.delete('fw');
-    window.history.replaceState({}, '', clean.toString());
+    cleanFirmwareUrlParams();
   } catch (err) {
     if (err && err.name === 'AbortError') return; // cancelled by a newer selection
     log(`${t('urlFetchError')} ${err?.message ?? String(err)}`, 'error');
@@ -558,6 +563,14 @@ async function loadFirmwareFromURL(url) {
   } finally {
     if (firmwareLoadAbort === controller) firmwareLoadAbort = null;
   }
+}
+
+// Clean URL so refresh does not re-trigger auto-load.
+function cleanFirmwareUrlParams() {
+  const clean = new URL(window.location.href);
+  clean.searchParams.delete('firmwareURL');
+  clean.searchParams.delete('fw');
+  window.history.replaceState({}, '', clean.toString());
 }
 
 async function maybeLoadFirmwareFromQuery() {

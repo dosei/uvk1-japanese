@@ -10,7 +10,7 @@
 // on the radio; they travel in the CSV and are remembered in this browser (by
 // frequency + name) so a later read from the radio gets them back.
 
-import { Radio, RadioError } from './rxja.js?v=3';
+import { Radio, RadioError, loadResource } from './rxja.js?v=4';
 import * as M from './rxja-memmap.js?v=2';
 import { loadTable, formatReport, writeCsv } from './rxja-csv.js?v=3';
 import { encodeName, byteLength, isAscii } from './rxja-sjis.js';
@@ -743,9 +743,7 @@ el.file.addEventListener('change', async () => {
 el.preset.addEventListener('click', async () => {
   if (job) return;
   try {
-    const response = await fetch(PRESET.url, { cache: 'no-cache' });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const parsed = parseCsvBytes(new Uint8Array(await response.arrayBuffer()));
+    const parsed = parseCsvBytes(await loadResource(PRESET.url));
     parsed.listNames = state.listNames.slice();
     PRESET.listNames.forEach((name, i) => { parsed.listNames[i] = name; });
     await importParsed(parsed, { key: 'rxja_mem_preset_label' });
