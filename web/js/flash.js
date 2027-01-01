@@ -2435,6 +2435,7 @@ const MSG_APP_INFO = 0x0730, MSG_APP_INFO_RESP = 0x0731;
 const MSG_APP_ERASE = 0x0732, MSG_APP_ERASE_RESP = 0x0733;
 const MSG_APP_WRITE = 0x0734, MSG_APP_WRITE_RESP = 0x0735;
 const MSG_APP_VALIDATE = 0x0736, MSG_APP_VALIDATE_RESP = 0x0737;
+const MSG_APP_READ = 0x0760, MSG_APP_READ_RESP = 0x0761;   // v8 pool firmware only
 
 // APP_ERR_* (0..8) -> i18n status keys.
 const APP_STATUS_KEY = ['appStateValid', 'appStateBadSlot', 'appStateEmpty', 'appStateAbi',
@@ -2541,6 +2542,16 @@ async function appWriteChunkRetry(slot, offset, ts, chunk) {
     catch (e) { if (attempt >= 4) throw e; await sleep(60); }
   }
 }
+// RxJa: does the radio store apps the v8 way, as page maps (0x0760 answers)?
+// This fixed-slot view cannot install into that; the stepped installer can.
+async function appPoolCapable(ts) {
+  try {
+    const d = new Uint8Array(12); const dv = new DataView(d.buffer);
+    d[0] = 0; dv.setUint32(2, 0x64, true); dv.setUint16(6, 4, true); dv.setUint32(8, ts, true);
+    await slotCommand(MSG_APP_READ, d, MSG_APP_READ_RESP, 1500);
+    return true;                      // any answer (even a status) = the command exists
+  } catch { return false; }
+}
 async function appValidate(slot) {
   return (await slotCommand(MSG_APP_VALIDATE, Uint8Array.of(slot), MSG_APP_VALIDATE_RESP, 20000))[1];
 }
@@ -2646,6 +2657,12 @@ async function appDeleteFlow(slot) {
     readBuffer = []; await sleep(500);
     const dev = await requestDeviceInfo();
     if (!(await appsProbe(dev))) return;   // unsupported firmware -> modal, no 30 s erase hang
+    const current = await appInfo(slot);
+    if (current.hdr && current.hdr.name === 'RxJaFM') {
+      // RxJa: that app is the FM radio. Removing it just leaves F->0 dead.
+      log(t('rxja_apps_rxjafm_log'), 'error');
+      return;
+    }
     log(t('appErasing', appSlotLabel(slot)), 'info');
     const st = await appErase(slot, dev.timestamp);
     if (st !== 0) throw new Error(appStatusText(st));
@@ -2675,6 +2692,11 @@ async function appInstallFlow() {
     readBuffer = []; await sleep(500);
     const dev = await requestDeviceInfo();
     if (!(await appsProbe(dev))) {           // unsupported firmware -> modal, abort before erase
+      if (progressContainer) progressContainer.style.display = 'none';
+      return;
+    }
+    if (await appPoolCapable(dev.timestamp)) {   // v8 pool firmware: this view cannot install
+      log(t('rxja_apps_pool_log'), 'error');
       if (progressContainer) progressContainer.style.display = 'none';
       return;
     }

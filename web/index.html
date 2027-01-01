@@ -317,6 +317,7 @@
         <section class="pane" id="pane-tools">
           <div class="container">
             <div class="tool-view active" id="flash-content" role="region">
+                <p class="rxja-hint" data-i18n="rxja_install_hint_flash">RxJa v4.1.0 以降への更新には「まとめて更新」（ファーム・日本語データ・FMアプリを一度に書き込む）が簡単です。この画面は、ファームだけを書き込む従来の手順です。</p>
                 <section class="section" id="firmwareCatalogSection" aria-labelledby="firmwareCatalogLabel">
                     <label id="firmwareCatalogLabel" for="firmwareCatalogSelect" data-i18n="flash_catalog_label">Choose firmware</label>
                     <select id="firmwareCatalogSelect" class="firmware-catalog-select">
@@ -356,6 +357,7 @@
 
             <div class="tool-view" id="ja-data-content" role="region" hidden>
                 <p class="tab-description" data-i18n="rxja_ja_description">Writes the RxJa Japanese data (ja_res.bin) to the radio.</p>
+                <p class="rxja-hint" data-i18n="rxja_install_hint_ja">ファームと一緒に更新するときは「まとめて更新」が簡単です。この画面は、日本語データだけを書き込みます。</p>
                 <section class="section">
                     <label for="rxjaJaSource" data-i18n="rxja_ja_source">Data to write</label>
                     <select id="rxjaJaSource" class="firmware-catalog-select"></select>
@@ -690,6 +692,7 @@
             <div class="tool-view" id="apps-content" role="region" hidden>
                 <section class="section">
                     <p class="tab-description" data-i18n="appsDescription">Install small overlay apps (.app) into the radio's external flash and launch them from the F key + 7 menu. Writing only touches the external flash, so the radio stays usable.</p>
+                    <p class="rxja-hint" data-i18n="rxja_apps_notice">RxJa v4.1.0 以降（F4HWN v8 ベース）はアプリの置き方が「プール方式」に変わり、この画面からの導入には対応していません。RxJaFM（FMラジオ）の導入・更新は「まとめて更新」で行ってください。</p>
                 </section>
                 <section class="section">
                     <div class="slots-table-wrap">
