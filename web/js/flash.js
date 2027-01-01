@@ -296,6 +296,8 @@ function updateInfoBox() {
     infoBoxEl.innerHTML = t('infoBoxMem');
   } else if (tabName === 'fm') {
     infoBoxEl.innerHTML = t('infoBoxFm');
+  } else if (tabName === 'install') {
+    infoBoxEl.innerHTML = t('rxja_info_box_install');
   } else {
     infoBoxEl.innerHTML = t('infoBoxDump');
   }
@@ -2421,9 +2423,26 @@ slotBuildTable();
 // Parallels the firmware-slots feature, targeting the external-flash "Apps"
 // region via the 0x073x command family. A .app file already carries its 64-byte
 // header (built by pack_app.py), so we just split header/code and write both.
-const APP_SLOT_COUNT = 16;        // firmware capacity (0..15)
+const APP_SLOT_COUNT = 16;        // legacy (pre-v8) firmware capacity (0..15)
 const APP_SLOT_FIRST = 0;         // physical slot indices used here: 0..7
 const APP_SLOT_LAST = 7;          // shown to the user as 1..8 (label = index + 1)
+
+// v8 app pool (page-map layout, App/apps/app_overlay.h), as UV Studio 4.x
+// drives it: an app's code and assets live in pool pages its header-page map
+// lists, so an install is erase-keep, map, erase-pages, parts, header last.
+// appsPoolMode is decided per connection by the refresh.
+const APP_POOL_SLOTS = 96, APP_POOL_PAGES = 192;
+const APP_MAP_OFFSET = 0x64, APP_MAP_MAX = 64, APP_READ_CHUNK = 128;
+const APP_ASSET_OFFSET = 0x100, APP_ASSET_MAX = 0xF00;
+const APP_SECTOR_SIZE = 0x1000;
+const APP_FLAG_LOG_MASK = 0x00F0, APP_FLAG_LOG_SHIFT = 4;
+const APP_ERASE_KEEP = 0, APP_ERASE_REPLACE = 1, APP_ERASE_PAGES = 2;
+// APP_ERR_ABI and APP_ERR_CAP: the image is intact, only the running firmware
+// cannot launch it (it says why on the radio). Not an install failure.
+const APP_STATUS_INCOMPATIBLE = new Set([3, 9]);
+const crc32Bytes = slotCrc32;
+let appsPoolMode = false;
+let appPoolApps = new Map();       // slot -> { hdr, pages | null }, the last pool scan
 const appSlotLabel = (s) => String(s + 1);   // physical slot -> user-facing number
 const APP_IMG_OFFSET = 0x1000;    // code starts after the header sector
 const APP_HDR_SIZE = 64;
@@ -2510,15 +2529,18 @@ function appParseHeader(b) {
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
   const readStr = (off, len) => { let s = ''; for (let i = 0; i < len; i++) { const c = b[off + i]; if (!c) break; s += String.fromCharCode(c); } return s; };
   // app_header_t: magic@0 hdr@4 abi@6 codeSize@8 crc@12 entry@16 flags@18
-  //               name@20 version@36 linkVma@52 (differs from the firmware header).
+  //               name@20 version@36 linkVma@52 assetSize@60 (differs from
+  //               the firmware header).
   return {
     magic: dv.getUint32(0, true),
     abiVersion: dv.getUint16(6, true),
     codeSize: dv.getUint32(8, true),
     codeCrc32: dv.getUint32(12, true),
+    flags: dv.getUint16(18, true),
     name: readStr(20, 16),
     version: readStr(36, 16),
-    linkVma: dv.getUint32(52, true) >>> 0
+    linkVma: dv.getUint32(52, true) >>> 0,
+    assetSize: dv.getUint16(60, true)
   };
 }
 
@@ -2526,8 +2548,8 @@ async function appInfo(slot) {
   const data = await slotCommand(MSG_APP_INFO, Uint8Array.of(slot), MSG_APP_INFO_RESP, 3000);
   return { slot, status: data[1], hdr: appParseHeader(data.subarray(2, 2 + APP_HDR_SIZE)) };
 }
-async function appErase(slot, ts) {
-  const d = new Uint8Array(6); d[0] = slot; new DataView(d.buffer).setUint32(2, ts, true);
+async function appErase(slot, ts, flags = APP_ERASE_KEEP) {
+  const d = new Uint8Array(6); d[0] = slot; d[1] = flags; new DataView(d.buffer).setUint32(2, ts, true);
   return (await slotCommand(MSG_APP_ERASE, d, MSG_APP_ERASE_RESP, 30000))[1];
 }
 async function appWriteChunk(slot, offset, ts, chunk) {
@@ -2542,18 +2564,143 @@ async function appWriteChunkRetry(slot, offset, ts, chunk) {
     catch (e) { if (attempt >= 4) throw e; await sleep(60); }
   }
 }
-// RxJa: does the radio store apps the v8 way, as page maps (0x0760 answers)?
-// This fixed-slot view cannot install into that; the stepped installer can.
-async function appPoolCapable(ts) {
-  try {
-    const d = new Uint8Array(12); const dv = new DataView(d.buffer);
-    d[0] = 0; dv.setUint32(2, 0x64, true); dv.setUint16(6, 4, true); dv.setUint32(8, ts, true);
-    await slotCommand(MSG_APP_READ, d, MSG_APP_READ_RESP, 1500);
-    return true;                      // any answer (even a status) = the command exists
-  } catch { return false; }
-}
 async function appValidate(slot) {
   return (await slotCommand(MSG_APP_VALIDATE, Uint8Array.of(slot), MSG_APP_VALIDATE_RESP, 20000))[1];
+}
+
+// ---- v8 app pool, the shape of UV Studio 4.x (js/flash.js there) ----
+
+function appPoolMapBytes(pages) {
+  const map = new Uint8Array(4 + 2 * pages.length);
+  const view = new DataView(map.buffer);
+  map[2] = pages.length;
+  pages.forEach((page, index) => view.setUint16(4 + 2 * index, page, true));
+  view.setUint16(0, crc32Bytes(map.subarray(2)) & 0xFFFF, true);
+  return map;
+}
+
+async function appReadChunk(slot, offset, ts, length, timeoutMs = 3000) {
+  const d = new Uint8Array(12);
+  const dv = new DataView(d.buffer);
+  d[0] = slot;
+  dv.setUint32(2, offset, true);
+  dv.setUint16(6, length, true);
+  dv.setUint32(8, ts, true);
+  const data = await slotCommand(MSG_APP_READ, d, MSG_APP_READ_RESP, timeoutMs);
+  const reply = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  const status = data[1];
+  if (status !== 0) throw Object.assign(new Error(appStatusText(status)), { appStatus: status });
+  if (data[0] !== slot || reply.getUint32(4, true) !== offset ||
+      reply.getUint16(2, true) !== length || data.length < 8 + length)
+    throw new Error(t('flashReadError', '0x' + (offset).toString(16).toUpperCase()));
+  return data.subarray(8, 8 + length);
+}
+
+async function hasAppSlotReadSupport(ts) {
+  try {
+    await appReadChunk(APP_SLOT_FIRST, 0, ts, 1, 1500);
+    return true;
+  } catch (error) {
+    if (error?.code === 'UVSTUDIO_SERIAL_SESSION_CHANGED' || !port) throw error;
+    return false;
+  }
+}
+
+// The pages the slot's map lists, or null when it is not valid (the firmware's
+// own checks: app_overlay.c app_map_read).
+async function appReadPoolMap(slot, ts) {
+  const size = 4 + 2 * APP_MAP_MAX;
+  const map = new Uint8Array(size);
+  for (let offset = 0; offset < size; offset += APP_READ_CHUNK) {
+    const length = Math.min(APP_READ_CHUNK, size - offset);
+    map.set(await appReadChunk(slot, APP_MAP_OFFSET + offset, ts, length), offset);
+  }
+  const view = new DataView(map.buffer);
+  const count = map[2];
+  if (count > APP_MAP_MAX ||
+      (crc32Bytes(map.subarray(2, 4 + 2 * count)) & 0xFFFF) !== view.getUint16(0, true)) return null;
+  const pages = Array.from({ length: count }, (_, index) => view.getUint16(4 + 2 * index, true));
+  return pages.every(page => page < APP_POOL_PAGES && page !== slot) ? pages : null;
+}
+
+// Pages an app takes past its header page: its code, its assets past the
+// header page, its record log (the map lists exactly these).
+function appPoolNeeds(codeSize, assetSize, flags) {
+  const sectors = bytes => Math.ceil(Math.max(0, bytes) / APP_SECTOR_SIZE);
+  return sectors(codeSize) + sectors(assetSize - APP_ASSET_MAX) +
+    ((flags & APP_FLAG_LOG_MASK) >> APP_FLAG_LOG_SHIFT);
+}
+
+// Every installed app, the firmware's own rule (APP_SlotInfo): the magic and
+// the header version. Also fills appPoolApps for the plan below.
+async function appScanPool(ts) {
+  const apps = new Map();
+  for (let slot = 0; slot < APP_POOL_SLOTS; slot++) {
+    const info = await appInfo(slot);
+    if (info.hdr && info.hdr.magic === 0x31504146)
+      apps.set(slot, { hdr: info.hdr, pages: await appReadPoolMap(slot, ts) });
+  }
+  appPoolApps = apps;
+  return apps;
+}
+
+// The slot and pages of the next install: the same-name slot (an update), else
+// the first free header page; pages past the slots first, then the free header
+// pages from the last one down.
+function appPoolPlan(name, pages) {
+  const apps = appPoolApps;
+  const taken = new Set(apps.keys());
+  for (const a of apps.values()) (a.pages || []).forEach(page => taken.add(page));
+  let slot = null;
+  for (const [candidate, a] of [...apps.entries()].sort((x, y) => x[0] - y[0]))
+    if (a.hdr.name === name) { slot = candidate; break; }
+  if (slot !== null) {
+    taken.delete(slot);
+    (apps.get(slot).pages || []).forEach(page => taken.delete(page));
+  } else {
+    slot = Array.from({ length: APP_POOL_SLOTS }, (_, index) => index)
+      .find(candidate => !taken.has(candidate));
+    if (slot === undefined) return { errorKey: 'appPoolNoSlot', args: [APP_POOL_SLOTS] };
+  }
+  taken.add(slot);
+  const order = Array.from({ length: APP_POOL_PAGES - APP_POOL_SLOTS }, (_, index) => APP_POOL_SLOTS + index)
+    .concat(Array.from({ length: APP_POOL_SLOTS }, (_, index) => APP_POOL_SLOTS - 1 - index));
+  const chosen = order.filter(page => !taken.has(page)).slice(0, pages);
+  if (chosen.length < pages)
+    return { errorKey: 'appPoolNoSpace', args: [(1 + pages) * 4, (1 + chosen.length) * 4] };
+  return { slot, pages: chosen };
+}
+
+// App pool install, the firmware's sequence (app_overlay.h): erase the header
+// page (keeping the app's settings), write the map, erase the pages it lists,
+// write the code and the assets at their logical offsets, the header last
+// (so an interrupted install never validates), then validate.
+async function appPoolWrite(slot, pages, parts, header, ts, report) {
+  let st = await appErase(slot, ts);
+  if (st !== 0) throw new Error('erase: ' + appStatusText(st));
+  const map = appPoolMapBytes(pages);
+  for (let off = 0; off < map.length; off += APP_WRITE_CHUNK) {
+    st = await appWriteChunkRetry(slot, APP_MAP_OFFSET + off, ts,
+      map.subarray(off, Math.min(off + APP_WRITE_CHUNK, map.length)));
+    if (st !== 0) throw new Error('map: ' + appStatusText(st));
+  }
+  st = await appErase(slot, ts, APP_ERASE_PAGES);
+  // APP_ERR_SIZE right after a valid map: a firmware that knows no pool.
+  if (st === 5) throw new Error(t('appPoolOldFirmware'));
+  if (st !== 0) throw new Error('erase: ' + appStatusText(st));
+  const total = parts.reduce((sum, [part]) => sum + part.length, 0);
+  let done = 0;
+  for (const [part, base] of parts) {
+    for (let off = 0; off < part.length; off += APP_WRITE_CHUNK) {
+      const chunk = part.subarray(off, Math.min(off + APP_WRITE_CHUNK, part.length));
+      st = await appWriteChunkRetry(slot, base + off, ts, chunk);
+      if (st !== 0) throw new Error('write @' + (base + off) + ': ' + appStatusText(st));
+      done += chunk.length;
+      await report(total ? done / total * 95 : 95);
+    }
+  }
+  st = await appWriteChunkRetry(slot, 0, ts, header);
+  if (st !== 0) throw new Error('header: ' + appStatusText(st));
 }
 
 function appRenderRow(slot, info) {
@@ -2602,6 +2749,36 @@ function appBuildTable() {
   }
 }
 
+// v8 pool: one row per installed app, slots numbered as the firmware numbers
+// them (0..95), the page count in the state column.
+function appBuildPoolTable(apps) {
+  if (!appsTableBody) return;
+  appsTableBody.innerHTML = '';
+  for (const [slot, a] of [...apps.entries()].sort((x, y) => x[0] - y[0])) {
+    const tr = document.createElement('tr');
+    tr.dataset.slot = String(slot);
+    tr.innerHTML =
+      `<td class="slot-idx">${slot}</td>` +
+      `<td class="slot-name">${a.hdr.name || '—'}</td>` +
+      `<td class="slot-version">${a.hdr.version || '—'}</td>` +
+      `<td class="slot-size">${(a.hdr.codeSize / 1024).toFixed(1)} KB</td>` +
+      `<td><span class="slot-state ${a.pages ? 'ok' : 'bad'}">${a.pages ? (1 + a.pages.length) + 'p' : '—'}</span></td>` +
+      `<td class="slot-actions"></td>`;
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'app-act-delete';
+    del.textContent = t('appDelete');
+    del.addEventListener('click', () => { void appDeleteFlow(slot); });
+    tr.querySelector('.slot-actions').appendChild(del);
+    appsTableBody.appendChild(tr);
+  }
+  if (!appsTableBody.children.length) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td colspan="6" class="slot-state empty">—</td>`;
+    appsTableBody.appendChild(tr);
+  }
+}
+
 async function finishAppOperation(op) {
   try { if (activeToolsView !== 'apps' && toolsSerial.isOwner()) await disconnect(); }
   finally { endToolsOperation(op); updateAppButtons(); }
@@ -2631,6 +2808,24 @@ async function appRefreshFlow() {
 
     const firstInfo = await appsProbe(fw);
     if (!firstInfo) return;                    // unsupported firmware -> modal shown
+
+    appsPoolMode = await hasAppSlotReadSupport(fw.timestamp);
+    if (appsPoolMode) {
+      // v8 pool: list every installed app and the pool's use.
+      log(t('appsScanning'), 'info');
+      const apps = await appScanPool(fw.timestamp);
+      appBuildPoolTable(apps);
+      if (appTargetSelect) {   // the slot is planned automatically in pool mode
+        appTargetSelect.innerHTML = '';
+        const o = document.createElement('option');
+        o.value = 'auto'; o.textContent = t('appPoolAutoSlot');
+        appTargetSelect.appendChild(o);
+      }
+      let used = 0;
+      for (const a of apps.values()) used += 1 + (a.pages ? a.pages.length : 0);
+      log(t('appPoolScanDone', String(apps.size), used + '/' + APP_POOL_PAGES), 'success');
+      return;
+    }
 
     log(t('appsScanning'), 'info');
     appRenderRow(APP_SLOT_FIRST, firstInfo);   // already read by the probe
@@ -2663,10 +2858,12 @@ async function appDeleteFlow(slot) {
       log(t('rxja_apps_rxjafm_log'), 'error');
       return;
     }
-    log(t('appErasing', appSlotLabel(slot)), 'info');
-    const st = await appErase(slot, dev.timestamp);
+    log(t('appErasing', appsPoolMode ? String(slot) : appSlotLabel(slot)), 'info');
+    // Pool firmware: REPLACE also frees the app's mapped pages.
+    const st = await appErase(slot, dev.timestamp, appsPoolMode ? APP_ERASE_REPLACE : APP_ERASE_KEEP);
     if (st !== 0) throw new Error(appStatusText(st));
-    log(t('appErased', appSlotLabel(slot)), 'success');
+    log(t('appErased', appsPoolMode ? String(slot) : appSlotLabel(slot)), 'success');
+    if (appsPoolMode) { await appRefreshFlow(); return; }
     appRenderRow(slot, await appInfo(slot));
   } catch (e) {
     log(t('appsError', e?.message ?? String(e)), 'error');
@@ -2677,11 +2874,28 @@ async function appDeleteFlow(slot) {
 
 async function appInstallFlow() {
   if (!appImage) return;
-  const slot = appTargetSelect ? parseInt(appTargetSelect.value, 10) : APP_SLOT_FIRST;
-  if (!(slot >= APP_SLOT_FIRST && slot <= APP_SLOT_LAST)) return;
-  const code = appImage.subarray(APP_HDR_SIZE);
+  // .app = header + code (codeSize bytes) + optional read-only assets. The code
+  // goes to the code sector, the assets to the header page at APP_ASSET_OFFSET,
+  // then past the code (pool firmware follows the map either way).
   const header = appImage.subarray(0, APP_HDR_SIZE);
-  if (code.length > 0x1000) { log(t('appTooBig'), 'error'); return; }
+  const meta = appParseHeader(header);
+  const codeEnd = APP_HDR_SIZE + meta.codeSize;
+  const code = appImage.subarray(APP_HDR_SIZE, codeEnd);
+  const assets = appImage.subarray(codeEnd);
+  if (meta.magic !== 0x31504146 || meta.codeSize === 0 || codeEnd > appImage.length ||
+      assets.length !== meta.assetSize) { log(t('appBadFile'), 'error'); return; }
+
+  // Pool firmware: the slot and the pages are planned here; the target select
+  // (legacy fixed slots) does not apply.
+  let poolPlan = null;
+  if (appsPoolMode) {
+    poolPlan = appPoolPlan(meta.name, appPoolNeeds(meta.codeSize, meta.assetSize, meta.flags));
+    if (poolPlan.errorKey) { log(t(poolPlan.errorKey, ...(poolPlan.args || [])), 'error'); return; }
+  } else {
+    const slot = appTargetSelect ? parseInt(appTargetSelect.value, 10) : APP_SLOT_FIRST;
+    if (!(slot >= APP_SLOT_FIRST && slot <= APP_SLOT_LAST)) return;
+    if (code.length > 0x1000) { log(t('appTooBig'), 'error'); return; }
+  }
 
   const op = beginToolsOperation('apps-install', true);
   if (!op) return;
@@ -2695,36 +2909,48 @@ async function appInstallFlow() {
       if (progressContainer) progressContainer.style.display = 'none';
       return;
     }
-    if (await appPoolCapable(dev.timestamp)) {   // v8 pool firmware: this view cannot install
-      log(t('rxja_apps_pool_log'), 'error');
-      if (progressContainer) progressContainer.style.display = 'none';
-      return;
-    }
     const ts = dev.timestamp;
+    const slot = poolPlan ? poolPlan.slot
+      : (appTargetSelect ? parseInt(appTargetSelect.value, 10) : APP_SLOT_FIRST);
 
-    log(t('appErasing', appSlotLabel(slot)), 'info');
-    let st = await appErase(slot, ts);
-    if (st !== 0) throw new Error('erase: ' + appStatusText(st));
+    if (poolPlan) {
+      log(t('appInstalling', appSlotLabel(slot)), 'info');
+      // Code from logical 0x1000; assets in the header page, then past the code.
+      const codeSectors = Math.ceil(code.length / APP_SECTOR_SIZE);
+      await appPoolWrite(slot, poolPlan.pages, [
+        [code, APP_IMG_OFFSET],
+        [assets.subarray(0, APP_ASSET_MAX), APP_ASSET_OFFSET],
+        [assets.subarray(APP_ASSET_MAX), (1 + codeSectors) * APP_SECTOR_SIZE]
+      ], header, ts, async percent => {
+        if (updateProgress(percent)) await waitForProgressPaint();
+      });
+    } else {
+      log(t('appErasing', appSlotLabel(slot)), 'info');
+      let st = await appErase(slot, ts);
+      if (st !== 0) throw new Error('erase: ' + appStatusText(st));
 
-    log(t('appInstalling', appSlotLabel(slot)), 'info');
-    for (let off = 0; off < code.length; off += APP_WRITE_CHUNK) {
-      const chunk = code.subarray(off, Math.min(off + APP_WRITE_CHUNK, code.length));
-      st = await appWriteChunkRetry(slot, APP_IMG_OFFSET + off, ts, chunk);
-      if (st !== 0) throw new Error('write @' + off + ': ' + appStatusText(st));
-      const changed = updateProgress(((off + chunk.length) / code.length) * 95);
-      if (changed) await waitForProgressPaint();
+      log(t('appInstalling', appSlotLabel(slot)), 'info');
+      for (let off = 0; off < code.length; off += APP_WRITE_CHUNK) {
+        const chunk = code.subarray(off, Math.min(off + APP_WRITE_CHUNK, code.length));
+        st = await appWriteChunkRetry(slot, APP_IMG_OFFSET + off, ts, chunk);
+        if (st !== 0) throw new Error('write @' + off + ': ' + appStatusText(st));
+        const changed = updateProgress(((off + chunk.length) / code.length) * 95);
+        if (changed) await waitForProgressPaint();
+      }
+      // header last: it carries the committed flag, so a partial write never validates
+      st = await appWriteChunkRetry(slot, 0, ts, header);
+      if (st !== 0) throw new Error('header: ' + appStatusText(st));
     }
-    // header last: it carries the committed flag, so a partial write never validates
-    st = await appWriteChunkRetry(slot, 0, ts, header);
-    if (st !== 0) throw new Error('header: ' + appStatusText(st));
 
     updateProgress(97); await waitForProgressPaint();
     log(t('appVerifying', appSlotLabel(slot)), 'info');
     const vs = await appValidate(slot);
-    if (vs !== 0) throw new Error('verify: ' + appStatusText(vs));
+    if (vs !== 0 && !APP_STATUS_INCOMPATIBLE.has(vs)) throw new Error('verify: ' + appStatusText(vs));
     updateProgress(100);
-    log(t('appInstalled', appSlotLabel(slot)), 'success');
-    appRenderRow(slot, await appInfo(slot));
+    if (vs === 0) log(t('appInstalled', appSlotLabel(slot)), 'success');
+    else log(t('appInstalledIncompatible', appSlotLabel(slot), appStatusText(vs)), 'warning');
+    if (appsPoolMode) await appRefreshFlow();
+    else appRenderRow(slot, await appInfo(slot));
     setTimeout(() => { if (progressContainer) progressContainer.style.display = 'none'; }, 1200);
   } catch (e) {
     log(t('appsError', e?.message ?? String(e)), 'error');
