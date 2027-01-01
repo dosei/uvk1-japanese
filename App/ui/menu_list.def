@@ -185,6 +185,9 @@
 #ifdef ENABLE_FEAT_F4HWN_RXTX_LOG
     MENU_ITEM("RfLog",       MENU_RF_LOG        ) // RX/TX logging (the RF Log app shows it)
 #endif
+#if defined(ENABLE_RXJA_PRESET) && defined(ENABLE_FEAT_F4HWN_OVERLAY_APPS)
+    MENU_ITEM("F+7",         MENU_F7_MODE       ) // what F+7 opens: presets (default) or the apps menu
+#endif
     // hidden menu items from here on
     // enabled if pressing both the PTT and upper side button at power-on
 #ifndef ENABLE_RX_ONLY

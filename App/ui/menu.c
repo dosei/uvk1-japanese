@@ -1344,6 +1344,12 @@ void UI_DisplayMenu(void)
             MENU_SET_CHOICES(gSubMenu_OFF_ON);
             goto copy_menu_choice;
 
+#if defined(ENABLE_RXJA_PRESET) && defined(ENABLE_FEAT_F4HWN_OVERLAY_APPS)
+        case MENU_F7_MODE:
+            MENU_SET_CHOICES(gSubMenu_F7);
+            goto copy_menu_choice;
+#endif
+
 #if defined(ENABLE_FEAT_F4HWN) && defined(ENABLE_FEAT_F4HWN_LOGO_SAV)
         case MENU_SET_SAV:
             MENU_SET_CHOICES(gSubMenu_SET_SAV);
