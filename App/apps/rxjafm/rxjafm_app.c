@@ -337,6 +337,7 @@ static void func(uint8_t key)
         case APP_KEY_0:    g.running=false; break;
         case APP_KEY_1:    cycleBand(); break;
         case APP_KEY_3:    toggleMr(); break;
+        case APP_KEY_8:    A->backlight_on(); break;   /* light it now; fades per the setting */
         case APP_KEY_STAR: startAuto(); break;
         default: break;
     }

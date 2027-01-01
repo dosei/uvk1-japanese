@@ -385,17 +385,17 @@
             </div>
 
             <div class="tool-view" id="install-content" role="region" hidden>
-                <p class="tab-description">ファームウェア・日本語データ・FMラジオアプリ（RxJaFM）を順に書き込みます。v4.1.0 以降の RxJa では FM ラジオはアプリとして導入します。</p>
+                <p class="tab-description" data-i18n="rxja_install_description">ファームウェア・日本語データ・FMラジオアプリ（RxJaFM）を順に書き込みます。v4.1.0 以降の RxJa では FM ラジオはアプリとして導入します。</p>
                 <div class="rxja-actions rxja-mem-toolbar">
                     <select id="rxjaInstallVersion" aria-label="版"></select>
-                    <button id="rxjaInstallStart" type="button">まとめて書き込む</button>
-                    <button id="rxjaInstallNoFw" type="button" disabled>ファーム以外（日本語データ＋FMアプリ）</button>
+                    <button id="rxjaInstallStart" type="button" data-i18n="rxja_install_start">まとめて書き込む</button>
+                    <button id="rxjaInstallNoFw" type="button" disabled data-i18n="rxja_install_no_fw">ファーム以外（日本語データ＋FMアプリ）</button>
                 </div>
                 <section class="rxja-panel" id="rxjaInstallPanel" data-state="idle" aria-live="polite">
                     <ol class="rxja-steps">
-                        <li id="rxjaStepFw" data-state="idle"><span class="rxja-step-name">① ファームウェア</span><span class="rxja-step-status"></span></li>
-                        <li id="rxjaStepJa" data-state="idle"><span class="rxja-step-name">② 日本語データ</span><span class="rxja-step-status"></span></li>
-                        <li id="rxjaStepApp" data-state="idle"><span class="rxja-step-name">③ FMラジオアプリ</span><span class="rxja-step-status"></span></li>
+                        <li id="rxjaStepFw" data-state="idle"><span class="rxja-step-name" data-i18n="rxja_install_step_fw">① ファームウェア</span><span class="rxja-step-status"></span></li>
+                        <li id="rxjaStepJa" data-state="idle"><span class="rxja-step-name" data-i18n="rxja_install_step_ja">② 日本語データ</span><span class="rxja-step-status"></span></li>
+                        <li id="rxjaStepApp" data-state="idle"><span class="rxja-step-name" data-i18n="rxja_install_step_app">③ FMラジオアプリ</span><span class="rxja-step-status"></span></li>
                     </ol>
                     <p class="rxja-status" id="rxjaInstallSummary"></p>
                 </section>
@@ -903,8 +903,8 @@
 </div>
 
 <!-- ═══════════ Scripts (all local, file://-friendly) ═══════════ -->
-<script src="locales/en.js?v=rxja23"></script>
-<script src="locales/ja.js?v=rxja24"></script>
+<script src="locales/en.js?v=rxja24"></script>
+<script src="locales/ja.js?v=rxja25"></script>
 <script src="js/studio-preferences.js?v=1"></script>
 <script src="js/studio-i18n.js?v=4"></script>
 <script src="js/studio-serial.js?v=2"></script>
